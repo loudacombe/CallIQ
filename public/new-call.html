@@ -295,6 +295,23 @@
         grid-column: auto;
       }
     }
+    button.quick-date {
+background: #252d3a;
+color: #d4af37;
+border: 1px solid #d4af37;
+border-radius: 8px;
+padding: 8px 14px;
+font-size: 13px;
+font-weight: 600;
+cursor: pointer;
+transition: all 0.2s ease;
+}
+
+button.quick-date:hover,
+button.quick-date:focus {
+background: #d4af37;
+color: #151515;
+}
   </style>
 </head>
 
@@ -312,7 +329,7 @@
     <nav class="nav">
       <a href="index.html">⌂ &nbsp; Dashboard</a>
       <a href="calls.html" class="active">☎ &nbsp; Calls</a>
-      <a href="#">✓ &nbsp; Follow-ups</a>
+      <a href="/follow-ups">✓ &nbsp; Follow-ups</a>
       <a href="#">♟ &nbsp; Team</a>
       <a href="#">☆ &nbsp; QA</a>
       <a href="#">▦ &nbsp; Reports</a>
@@ -517,6 +534,25 @@
         </div>
 
         <div id="followupFields" class="optional">
+          <div style="margin-bottom: 16px;">
+<label>Quick Scheduling</label>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+
+<button type="button" class="quick-date" onclick="setFollowupDate(0)">Today</button>
+
+<button type="button" class="quick-date" onclick="setFollowupDate(1)">Tomorrow</button>
+
+<button type="button" class="quick-date" onclick="setFollowupDate(3)">3 Days</button>
+
+<button type="button" class="quick-date" onclick="setFollowupDate(7)">1 Week</button>
+
+<button type="button" class="quick-date" onclick="setFollowupDate(14)">2 Weeks</button>
+
+<button type="button" class="quick-date" onclick="setFollowupDate(30)">30 Days</button>
+
+</div>
+</div>
           <div class="grid">
 
             <div class="field">
@@ -657,8 +693,12 @@ const response = await fetch("/api/calls", {
         outcome: call.outcome,
         duration_seconds: Number(call.duration) || 0,
         notes: call.notes,
-        appointment_booked: call.appointment
-    })
+        appointment_booked: call.appointment,
+followup: call.followup,
+followupDate: call.followupDate,
+followupTime: call.followupTime,
+followupReason: call.followupReason
+      })
 });
 
 const result = await response.json();
@@ -679,6 +719,23 @@ if (!response.ok || !result.success) {
         window.location.href = "calls.html";
       }, 900);
     });
+    function setFollowupDate(days) {
+const date = new Date();
+date.setDate(date.getDate() + days);
+
+const year = date.getFullYear();
+const month = String(date.getMonth() + 1).padStart(2, "0");
+const day = String(date.getDate()).padStart(2, "0");
+
+document.getElementById("followupDate").value =
+`${year}-${month}-${day}`;
+
+const timeField = document.getElementById("followupTime");
+
+if (!timeField.value) {
+timeField.value = "09:00";
+}
+}
 </script>
 
 </body>

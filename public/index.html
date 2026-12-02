@@ -259,7 +259,7 @@ white-space: nowrap;
     <nav>
       <a class="active" href="#">⌂ &nbsp; Dashboard</a>
       <a href="calls.html">☎ &nbsp; Calls</a>
-      <a href="#">✓ &nbsp; Follow-ups</a>
+      <a href="/follow-ups">✓ &nbsp; Follow-ups</a>
       <a href="#">♙ &nbsp; Team</a>
       <a href="#">☆ &nbsp; QA</a>
       <a href="#">▥ &nbsp; Reports</a>
@@ -275,6 +275,18 @@ white-space: nowrap;
       <h1>Good morning, Lou</h1>
       <p>EVERY CALL. EVERY OUTCOME. EVERY OPPORTUNITY.</p>
     </header>
+<div style="margin-bottom: 24px;">
+<label for="dateFilter" style="margin-right: 12px;">
+Reporting period
+</label>
+
+<select id="dateFilter" style="background: #252d3a; color: #ffffff; border: 1px solid #d4af37; padding: 10px 16px; border-radius: 8px; font-size: 14px;">
+<option value="today">Today</option>
+<option value="week">This week</option>
+<option value="month">This month</option>
+<option value="all">All time</option>
+</select>
+</div>
 
     <section class="kpis">
 
@@ -304,8 +316,8 @@ white-space: nowrap;
 
       <div class="card">
         <div class="card-title">Follow-ups Due</div>
-        <div class="number">27</div>
-        <div class="warning">7 overdue</div>
+        <div class="number" id="followUpsDue">-</div>
+<div class="warning" id="overdueFollowUps">Not yet connected</div>
       </div>
 
     </section>
@@ -335,26 +347,10 @@ white-space: nowrap;
 
         <h2 class="section-title">Follow-ups</h2>
 
-        <div class="followup">
-          <strong>John Smith</strong>
-          <small>Service quote</small>
-          <div class="due">Overdue</div>
-        </div>
-
-        <div class="followup">
-          <strong>Sarah Jones</strong>
-          <small>Booking follow-up</small>
-          <div class="due">Due today 10:30am</div>
-        </div>
-
-        <div class="followup">
-          <strong>Mark Brown</strong>
-          <small>Customer enquiry</small>
-          <div class="due">Due today 2:00pm</div>
-        </div>
-
-      </div>
-
+        <div id="followupsList">
+<small>Loading follow-ups...</small>
+</div>
+</div>
     </section>
 
     <section class="bottom-grid">
@@ -427,9 +423,49 @@ white-space: nowrap;
         throw new Error("Invalid call data");
       }
 
-      const totalCalls = data.calls.length;
+      const period = document.getElementById("dateFilter").value;
 
-const totalAppointments = data.calls.filter(
+const brisbaneDay = (date) => {
+const local = new Date(date.getTime() + 10 * 60 * 60 * 1000);
+return Math.floor(local.getTime() / 86400000);
+};
+
+const now = new Date();
+const currentDay = brisbaneDay(now);
+const localToday = new Date(currentDay * 86400000);
+
+const weekStart = currentDay -
+((localToday.getUTCDay() + 6) % 7);
+
+const monthStart = currentDay -
+localToday.getUTCDate() + 1;
+
+const filteredCalls = data.calls.filter(call => {
+if (period === "all") return true;
+if (!call.created_at) return false;
+
+let stamp = call.created_at.replace(" ", "T");
+
+if (!/Z$|[+-]\d{2}:?\d{2}$/i.test(stamp)) {
+stamp += "Z";
+}
+
+const date = new Date(stamp);
+
+if (isNaN(date.getTime())) return false;
+
+const day = brisbaneDay(date);
+
+if (period === "today") return day === currentDay;
+if (period === "week") return day >= weekStart && day <= currentDay;
+if (period === "month") return day >= monthStart && day <= currentDay;
+
+return true;
+});
+
+const totalCalls = filteredCalls.length;
+
+const totalAppointments = filteredCalls.filter(
 call => Number(call.appointment_booked) === 1
 ).length;
 
@@ -442,7 +478,7 @@ counter.textContent = totalCalls;
 document.getElementById("totalAppointments").textContent = totalAppointments;
 
 document.getElementById("conversionRate").textContent = conversionRate + "%";
-const missedCalls = data.calls.filter(call =>
+const missedCalls = filteredCalls.filter(call =>
 String(call.direction).toLowerCase() === "inbound" &&
 String(call.outcome).toLowerCase() === "no answer"
 ).length;
@@ -451,7 +487,7 @@ document.getElementById("missedCalls").textContent = missedCalls;
 const teamTable = document.getElementById("teamPerformance");
 const teamStats = new Map();
 
-data.calls.forEach(call => {
+  filteredCalls.forEach(call => {
 const name = call.consultant_name || "Not assigned";
 
 if (!teamStats.has(name)) {
@@ -569,6 +605,90 @@ cell.textContent = "No calls recorded yet";
   }
 
   loadDashboardCalls();
+  async function loadDashboardFollowups() {
+const counter = document.getElementById("followUpsDue");
+const overdue = document.getElementById("overdueFollowUps");
+const list = document.getElementById("followupsList");
+
+if (!counter || !overdue || !list) return;
+
+try {
+const response = await fetch("/api/follow-ups");
+const data = await response.json();
+
+if (!response.ok || !data.success || !Array.isArray(data.followups)) {
+throw new Error("Unable to load follow-ups");
+}
+
+const followups = data.followups;
+const now = new Date();
+
+const dateOptions = {
+timeZone: "Australia/Brisbane"
+};
+
+const today = now.toLocaleDateString("en-AU", dateOptions);
+
+const dueToday = followups.filter(f =>
+f.due_at &&
+new Date(f.due_at).toLocaleDateString("en-AU", dateOptions) === today
+);
+
+const overdueItems = followups.filter(f =>
+f.due_at && new Date(f.due_at) < now
+);
+
+counter.textContent = dueToday.length;
+overdue.textContent = overdueItems.length + " overdue";
+
+list.replaceChildren();
+
+if (followups.length === 0) {
+list.textContent = "No pending follow-ups";
+}
+
+followups.slice(0, 5).forEach(f => {
+const item = document.createElement("div");
+item.className = "followup";
+
+const customer = document.createElement("strong");
+customer.textContent = f.customer || "Unknown customer";
+
+const notes = document.createElement("small");
+notes.textContent = f.notes || "Follow-up required";
+
+const consultant = document.createElement("small");
+consultant.textContent = "Assigned to: " + (f.consultant || "Unassigned");
+
+const due = document.createElement("div");
+due.className = "due";
+
+const date = new Date(f.due_at);
+
+due.textContent = !f.due_at || Number.isNaN(date.getTime())
+? "No due date"
+: (date < now ? "Overdue: " : "Due: ") +
+date.toLocaleString("en-AU", {
+timeZone: "Australia/Brisbane",
+dateStyle: "medium",
+timeStyle: "short"
+});
+
+item.append(customer, notes, consultant, due);
+list.appendChild(item);
+});
+
+} catch (error) {
+console.error("Follow-up dashboard error:", error);
+counter.textContent = "-";
+overdue.textContent = "Unable to load";
+list.textContent = "Unable to load follow-ups";
+}
+}
+
+loadDashboardFollowups();
+document.getElementById("dateFilter").addEventListener("change", loadDashboardCalls);
+
 </script>
 
 </body>
